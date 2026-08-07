@@ -170,33 +170,22 @@ export default function ReadingCoachPage() {
       streamRef.text = '';
       streamRef.streaming = true;
 
-      try {
-        let engine: 'plugin' | 'local-fallback' = 'plugin';
-        let stream: AsyncIterable<AiBookCoachOneOutput> | AsyncIterable<{ content: string }>;
+      // 本地降级引擎工厂（离线/演示可用）
+      const localStream = () =>
+        streamLocalCoach({
+          bookMaterial: book.bookMaterial,
+          role: book.role,
+          painLabels: book.painPoints.join('、'),
+          goal: book.goal,
+          pace: book.pace,
+          codeDensity: book.codeDensity,
+          chapterTitle,
+        });
 
-        try {
-          // 优先走豆包平台插件
-          stream = capabilityClient
-            .load('ai_book_coach_1')
-            .callStream('textGenerate', {
-              book_material: book.bookMaterial,
-              reader_profile: buildReaderProfile(book),
-              additional_requirements: buildRequirements(book, chapterTitle),
-            }) as AsyncIterable<AiBookCoachOneOutput>;
-        } catch {
-          // 插件不可用 → 本地降级引擎（离线/演示可用）
-          engine = 'local-fallback';
-          stream = streamLocalCoach({
-            bookMaterial: book.bookMaterial,
-            role: book.role,
-            painLabels: book.painPoints.join('、'),
-            goal: book.goal,
-            pace: book.pace,
-            codeDensity: book.codeDensity,
-            chapterTitle,
-          });
-        }
-
+      // 消费一个流，返回完整文本；迭代出错会抛给上层
+      const consumeStream = async (
+        stream: AsyncIterable<{ content?: string }>,
+      ): Promise<string> => {
         let full = '';
         for await (const chunk of stream) {
           const content = (chunk as { content?: string }).content;
@@ -209,7 +198,11 @@ export default function ReadingCoachPage() {
             }
           }
         }
-        // 收尾：确保最后一次写入
+        return full;
+      };
+
+      // 收尾：停止流式写入并回写结果
+      const finish = (full: string, engine: 'plugin' | 'local-fallback') => {
         streamRef.streaming = false;
         if (streamRef.raf) {
           cancelAnimationFrame(streamRef.raf);
@@ -223,8 +216,31 @@ export default function ReadingCoachPage() {
           finishedAt: Date.now(),
           engine,
         });
-        // 生成成功 → 回写这本书的输出
         updateActive({ outputContent: full });
+      };
+
+      try {
+        let full: string;
+        let engine: 'plugin' | 'local-fallback' = 'plugin';
+
+        try {
+          // 优先走豆包平台插件；同步构造失败（网关不可用）→ 直接本地降级
+          const pluginStream = capabilityClient
+            .load('ai_book_coach_1')
+            .callStream('textGenerate', {
+              book_material: book.bookMaterial,
+              reader_profile: buildReaderProfile(book),
+              additional_requirements: buildRequirements(book, chapterTitle),
+            }) as AsyncIterable<{ content?: string }>;
+          full = await consumeStream(pluginStream);
+        } catch (pluginError) {
+          // 插件流迭代失败 → 本地降级（内容已丢弃，从本地引擎重新流式生成）
+          engine = 'local-fallback';
+          streamRef.text = '';
+          full = await consumeStream(localStream());
+        }
+
+        finish(full, engine);
       } catch (error) {
         streamRef.streaming = false;
         toast.error('AI 领读服务暂不可用，请稍后重试');
