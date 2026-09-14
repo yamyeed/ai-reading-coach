@@ -1,15 +1,7 @@
 /**
  * localCoach 本地生成引擎单元测试
  */
-import { describe, it, expect, vi } from 'vitest';
-
-// mock 豆包生态存储（node 环境无 localStorage；bookStore 顶层 import 了它）
-vi.mock('@lark-apaas/client-toolkit-lite', () => ({
-  scopedStorage: {
-    getItem: () => null,
-    setItem: () => {},
-  },
-}));
+import { describe, it, expect } from 'vitest';
 
 import {
   generateLocalCoach,

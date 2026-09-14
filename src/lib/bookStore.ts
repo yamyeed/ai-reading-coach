@@ -8,7 +8,7 @@
  * - 旧版单书 storage（reading_coach_profile）自动迁移
  */
 
-import { scopedStorage } from '@lark-apaas/client-toolkit-lite';
+import { browserStorage } from './browserStorage';
 
 /** 领读节奏：快 / 标准 / 慢 */
 export type Pace = 'fast' | 'normal' | 'slow';
@@ -66,7 +66,7 @@ export interface DevStats {
   /** 生成结束时间戳 */
   finishedAt: number;
   /** 生成引擎来源 */
-  engine: 'plugin' | 'local-fallback';
+  engine: 'external-agent' | 'local-fallback';
 }
 
 const STORE_KEY = 'ai_book_coach_store_v2';
@@ -169,7 +169,7 @@ export function emptyStore(): BookStore {
  */
 export function loadStore(): BookStore {
   try {
-    const raw = scopedStorage.getItem(STORE_KEY);
+    const raw = browserStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as BookStore;
       if (Array.isArray(parsed.books) && parsed.books.length > 0) {
@@ -185,7 +185,7 @@ export function loadStore(): BookStore {
 /** 迁移旧版 reading_coach_profile → 一本书 */
 function migrateLegacy(): BookStore {
   try {
-    const legacy = scopedStorage.getItem(LEGACY_KEY);
+    const legacy = browserStorage.getItem(LEGACY_KEY);
     if (legacy) {
       const p = JSON.parse(legacy);
       const book = createBook({
@@ -208,7 +208,7 @@ function migrateLegacy(): BookStore {
 
 export function saveStore(store: BookStore): void {
   try {
-    scopedStorage.setItem(STORE_KEY, JSON.stringify(store));
+    browserStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {
     /* 存储满/禁用时静默失败，不影响使用 */
   }

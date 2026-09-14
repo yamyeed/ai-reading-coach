@@ -1,6 +1,6 @@
 /**
  * 开发者面板：折叠区展示本次生成的工程可观测信息
- * （估算 token / 输出字符 / 耗时 / 模型 ID / 插件版本）
+ * （估算 token / 输出字符 / 耗时 / Agent 引擎）
  * 定位：面向"懂技术的人"，证明这不是套壳对话，而是完整工程链路。
  */
 import { useState } from 'react';
@@ -13,23 +13,17 @@ interface DevPanelProps {
   isGenerating: boolean;
 }
 
-const MODEL_ID = '2015';
-const PLUGIN = '@official-plugins/ai-text-generate@1.0.18';
-const CAPABILITY = 'ai_book_coach_1';
-
 export default function DevPanel({ stats, isGenerating }: DevPanelProps) {
   const [open, setOpen] = useState(false);
 
   const rows: Array<[string, string]> = [
-    ['模型 ID', MODEL_ID],
-    ['能力', CAPABILITY],
-    ['插件', PLUGIN],
+    ['调用协议', 'HTTP Agent（可选）'],
     [
       '生成引擎',
       stats
-        ? stats.engine === 'local-fallback'
-          ? 'local-fallback（离线降级）'
-          : 'plugin（豆包平台）'
+          ? stats.engine === 'local-fallback'
+            ? 'local-fallback（离线）'
+            : 'external-agent（自定义）'
         : '—',
     ],
     ['输出字符', stats ? `${stats.outputChars}` : '—'],

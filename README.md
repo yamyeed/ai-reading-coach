@@ -23,7 +23,7 @@
 | 概念卡片 | 从领读稿自动抽取概念级卡片，网格展示 + 翻页 + 单卡复制 |
 | 主题切换 | 深色/浅色一键切换，data-theme 驱动 + 首帧防闪 |
 | 开发者面板 | 生成引擎/模型/插件/估算 token/耗时，全链路可观测 |
-| 离线降级 | 平台插件不可用时自动降级到本地流式引擎（视频演示友好） |
+| Agent 接入 | 可选连接任意支持 HTTP/SSE、NDJSON、JSON 或纯文本响应的 Agent；未配置时离线运行 |
 
 ## 技术栈
 
@@ -58,7 +58,7 @@ src/
 
 `npm run test` — vitest 覆盖存储迁移、章节解析、token 估算、节奏映射、进度计算、本地生成引擎、流式切分等 36 个用例。单元测试曾抓出真实 bug（`createBook` 忽略传入章节状态），已修复。
 
-## 技术规范（豆包平台模板）
+## 工程边界
 
 ### 目录结构
 
@@ -74,20 +74,12 @@ src/
 └── lib/                 # 工具函数与业务纯函数
 ```
 
-### 禁止修改的文件
-
-| 文件 | 原因 |
-|------|------|
-| `src/index.tsx` | Provider 层级 + 样式引入，由模板管理 |
-| `src/components/ui/*` | shadcn/ui 内置组件，版本锁定 |
-
 ### 导入路径
 
 ```typescript
 // @/ 别名 → src/
 import { cn } from "@/lib/utils";
 // @shared/ 别名 → shared/
-import type { AiBookCoachOneOutput } from "@shared/plugin-types";
 ```
 
 ### 主题变量
@@ -99,6 +91,40 @@ import type { AiBookCoachOneOutput } from "@shared/plugin-types";
 
 ### AI 生成链路
 
-1. 优先：`capabilityClient.load('ai_book_coach_1').callStream('textGenerate', ...)`（豆包平台插件）
-2. 降级：插件不可用 → `streamLocalCoach(...)` 本地流式生成（同接口签名）
-3. 引擎来源展示在"开发者面板"，全链路可观测
+1. 如果配置 `VITE_AI_AGENT_URL`，应用会向该地址发送标准 JSON 请求，并接受 SSE、NDJSON、JSON 或纯文本响应。
+2. 外部 Agent 不可用或未配置时，自动使用 `streamLocalCoach(...)` 本地流式引擎。
+3. 引擎来源展示在“开发者面板”，全链路可观测。
+
+外部 Agent 请求格式：
+
+```json
+{
+  "input": {
+    "book_material": "章节材料",
+    "reader_profile": "身份与目标",
+    "additional_requirements": "输出要求"
+  },
+  "stream": true
+}
+```
+
+最小响应可以是普通文本；流式 Agent 推荐返回 `text/event-stream`（每行 `data: {"content":"..."}`）或 `application/x-ndjson`。这使项目可以连接自建 Agent、OpenAI-compatible 网关、LangGraph、Dify、Coze 或其他能实现该协议的运行时，而不绑定任何厂商 SDK。
+
+## Public release
+
+This repository contains the complete local-first Web application. No vendor SDK or platform runtime is required. The bundled local engine keeps the core interaction testable offline; an external Agent is an optional HTTP adapter.
+
+### Scope and privacy
+
+- Book materials, reader profiles, progress, and generated output are stored in the browser's local storage for this prototype.
+- No API key or private user data is included in the repository.
+- The external path is protocol-based; the local fallback is the reproducible path for a fresh clone.
+
+### What to inspect first
+
+1. `src/lib/bookStore.ts` — storage schema, chapter parsing, migration, and progress logic.
+2. `src/lib/localCoach.ts` — deterministic offline generation path and streaming contract.
+3. `src/pages/ReadingCoachPage/` — product workflow and observable generation states.
+4. `src/lib/*.test.ts` — focused tests for migration, parsing, preferences, progress, and streaming.
+
+The reusable Agent Skill extracted from this product lives at `skills/ai-reading-coach/SKILL.md`.

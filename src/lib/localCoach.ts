@@ -1,7 +1,7 @@
 /**
  * 本地流式生成引擎（local-fallback）
  *
- * 用途：当豆包平台插件（capabilityClient）不可用时，用本地模板引擎流式生成
+ * 用途：当外部 Agent 不可用时，用本地模板引擎流式生成
  * 三板块领读内容，保证应用在离线/视频演示/无网关环境下完整可交互。
  *
  * 设计原则：
@@ -13,7 +13,7 @@
 import type { Pace, CodeDensity } from './bookStore';
 import { parseChapters } from './bookStore';
 
-export type EngineKind = 'plugin' | 'local-fallback';
+export type EngineKind = 'external-agent' | 'local-fallback';
 
 interface CoachInput {
   bookMaterial: string;
@@ -51,7 +51,7 @@ function codeStyle(density: CodeDensity): { lang: string; hint: string } {
 }
 
 /** 按章节号与画像粗分档位（A 必啃 / B 泛读 / C 跳过） */
-function assignTier(index: number, total: number, role: string): 'A档（必啃）' | 'B档（泛读）' | 'C档（跳过）' {
+function assignTier(index: number, total: number): 'A档（必啃）' | 'B档（泛读）' | 'C档（跳过）' {
   // 第 0 章（历史/背景）通常 C 或 B；中间核心章节 A；靠后部署章节视画像
   if (index === 0) return 'C档（跳过）';
   if (index >= total - 1) return 'C档（跳过）';
@@ -64,7 +64,7 @@ function buildCropMap(chapters: string[], role: string): string {
   const total = chapters.length;
   const rows = chapters
     .map((title, i) => {
-      const tier = assignTier(i, total, role);
+      const tier = assignTier(i, total);
       const reason =
         tier === 'A档（必啃）'
           ? `${role}落地干活的核心，跳过等于白读`
@@ -221,7 +221,7 @@ export function chunkForStreaming(full: string, chunkLines = 2): string[] {
 }
 
 /**
- * 流式生成（异步迭代器）：与 capabilityClient.callStream 的消费接口对齐，
+ * 流式生成（异步迭代器）：与 AgentStream 的消费接口一致，
  * 便于在 ReadingCoachPage 中做统一降级。
  */
 export async function* streamLocalCoach(input: CoachInput): AsyncGenerator<{ content: string }> {

@@ -1,18 +1,15 @@
 /**
  * bookStore 纯函数单元测试
  * 覆盖：章节解析、书名推断、token 估算、偏好措辞、进度计算、建书默认值。
- * 不依赖 DOM / 浏览器存储（loadStore/saveStore 涉及 scopedStorage，单独 mock 后测迁移）。
+ * 不依赖 DOM；浏览器存储由 browserStorage 在非浏览器环境自动降级为内存存储。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// mock 豆包生态存储（node 环境无 localStorage）
 const storageMap = new Map<string, string>();
-vi.mock('@lark-apaas/client-toolkit-lite', () => ({
-  scopedStorage: {
-    getItem: (k: string) => storageMap.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      storageMap.set(k, v);
-    },
+vi.mock('./browserStorage', () => ({
+  browserStorage: {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, value: string) => storageMap.set(key, value),
   },
 }));
 
@@ -140,7 +137,7 @@ describe('bookProgress 进度计算', () => {
   });
 
   it('无章节时 total 为 0', () => {
-    const book = { chapters: [] } as Book;
+    const book = { chapters: [] } as unknown as Book;
     expect(bookProgress(book)).toEqual({ done: 0, total: 0 });
   });
 });

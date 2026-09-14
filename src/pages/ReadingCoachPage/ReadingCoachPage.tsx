@@ -1,6 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { capabilityClient, scopedStorage } from '@lark-apaas/client-toolkit-lite';
-import type { AiBookCoachOneOutput } from '@shared/plugin-types';
 import { toast } from 'sonner';
 import HeaderSection from '@/components/HeaderSection';
 import InputPanel from './sections/InputPanel';
@@ -10,6 +8,7 @@ import ChapterProgressPanel from './sections/ChapterProgressPanel';
 import DevPanel from './sections/DevPanel';
 import { MOCK_SAMPLE_OUTPUT } from '@/data/sampleoutput';
 import { streamLocalCoach } from '@/lib/localCoach';
+import { getConfiguredAgentUrl, streamExternalAgent } from '@/lib/agentAdapter';
 import {
   type Book,
   type BookStore,
@@ -20,7 +19,6 @@ import {
   paceRequirement,
   codeDensityRequirement,
   estimateTokens,
-  bookProgress,
 } from '@/lib/bookStore';
 
 /** 持久化防抖间隔：流式输出中频繁 setState，debounce 后只写一次 */
@@ -202,7 +200,7 @@ export default function ReadingCoachPage() {
       };
 
       // 收尾：停止流式写入并回写结果
-      const finish = (full: string, engine: 'plugin' | 'local-fallback') => {
+      const finish = (full: string, engine: 'external-agent' | 'local-fallback') => {
         streamRef.streaming = false;
         if (streamRef.raf) {
           cancelAnimationFrame(streamRef.raf);
@@ -221,27 +219,27 @@ export default function ReadingCoachPage() {
 
       try {
         let full: string;
-        let engine: 'plugin' | 'local-fallback' = 'plugin';
+        let engine: 'external-agent' | 'local-fallback' = 'local-fallback';
 
         try {
-          // 优先走豆包平台插件；同步构造失败（网关不可用）→ 直接本地降级
-          const pluginStream = capabilityClient
-            .load('ai_book_coach_1')
-            .callStream('textGenerate', {
+          const agentUrl = getConfiguredAgentUrl();
+          if (!agentUrl) throw new Error('No external agent configured');
+          const agentStream = await streamExternalAgent(agentUrl, {
               book_material: book.bookMaterial,
               reader_profile: buildReaderProfile(book),
               additional_requirements: buildRequirements(book, chapterTitle),
-            }) as AsyncIterable<{ content?: string }>;
-          full = await consumeStream(pluginStream);
-        } catch (pluginError) {
-          // 插件流迭代失败 → 本地降级（内容已丢弃，从本地引擎重新流式生成）
+          });
+          full = await consumeStream(agentStream);
+          engine = 'external-agent';
+        } catch {
+          // 外部 Agent 不可用 → 本地降级（内容已丢弃，从本地引擎重新流式生成）
           engine = 'local-fallback';
           streamRef.text = '';
           full = await consumeStream(localStream());
         }
 
         finish(full, engine);
-      } catch (error) {
+      } catch {
         streamRef.streaming = false;
         toast.error('AI 领读服务暂不可用，请稍后重试');
         const sample = `${MOCK_SAMPLE_OUTPUT.cropMap}\n\n---\n\n${MOCK_SAMPLE_OUTPUT.readingNote}\n\n---\n\n${MOCK_SAMPLE_OUTPUT.quiz}`;
