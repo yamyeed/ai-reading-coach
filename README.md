@@ -1,7 +1,20 @@
 # AI 带读教练（AI Reading Coach）
 
+[![CI](https://github.com/yamyeed/ai-reading-coach/actions/workflows/ci.yml/badge.svg)](https://github.com/yamyeed/ai-reading-coach/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 > 根据读者画像对技术书籍做个性化裁剪与领读：15 分钟抓住核心，直接落地干活。
 > 这是一个把"AI 对话能力"产品化为"可持久化、可追踪进度、可复用"的 Web 应用的真实案例。
+
+## 界面预览 / Preview
+
+| 工作台主界面 | 概念卡片视图 |
+|---|---|
+| ![工作台主界面](docs/preview_default.png) | ![概念卡片视图](docs/preview_cards.png) |
+
+| 交互领读流程 | 深色 / 浅色主题 |
+|---|---|
+| ![交互领读流程](docs/preview_interactive.png) | ![深色主题](docs/preview_theme_dark.png) ![浅色主题](docs/preview_theme_light.png) |
 
 ## 为什么做这个产品
 
